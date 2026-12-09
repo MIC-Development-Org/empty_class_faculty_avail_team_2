@@ -23,21 +23,21 @@ const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, "data/allocation.json"),
 const COLS = [...Array(12).keys()];
 const toMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
 
-/* ───────────── A. Slot chart (MIC FFCS Slot View) ───────────── */
+/* ───────────── A. Slot chart (FFCS Default Table = VTOP) ───────────── */
 
 test("week runs Mon–Fri, in order", () => {
   assert.deepEqual(DAYS, ["Mon", "Tue", "Wed", "Thu", "Fri"]);
   assert.deepEqual(Object.keys(GRID), DAYS);
 });
 
-test("GRID matches the Slot View cell by cell", () => {
-  // Second transcription of the Slot View, kept here so an accidental edit to GRID fails.
+test("GRID matches the Default Table cell by cell", () => {
+  // Second transcription of the Default Table, kept here so an accidental edit to GRID fails.
   const chart = {
-    Mon: "A1 F1 D1 TB1 TG1 S11 A2 F2 D2 TB2 TG2 S11",
-    Tue: "B1 G1 E1 TC1 TAA1 - B2 G2 E2 TC2 TAA2 -",
-    Wed: "C1 A1 F1 TD1 TBB1 - C2 A2 F2 TD2 TBB2 -",
-    Thu: "D1 B1 G1 TE1 TCC1 - D2 B2 G2 TE2 TCC2 -",
-    Fri: "E1 C1 TA1 TF1 TDD1 S15 E2 C2 TA2 TF2 TDD2 S15",
+    Mon: "A1 F1 D1 TB1 TG1 S11 A2 F2 D2 TB2 TG2 S3",
+    Tue: "B1 G1 E1 TC1 TAA1 - B2 G2 E2 TC2 TAA2 S1",
+    Wed: "C1 A1 F1 TD1 TBB1 - C2 A2 F2 TD2 TBB2 S4",
+    Thu: "D1 B1 G1 TE1 TCC1 - D2 B2 G2 TE2 TCC2 S2",
+    Fri: "E1 C1 TA1 TF1 TDD1 S15 E2 C2 TA2 TF2 TDD2 -",
   };
   const labStart = { Mon: [1, 31], Tue: [7, 37], Wed: [13, 43], Thu: [19, 49], Fri: [25, 55] };
   for (const d of DAYS) {
@@ -45,8 +45,8 @@ test("GRID matches the Slot View cell by cell", () => {
     const [am, pm] = labStart[d];
     assert.deepEqual(GRID[d].lab, [...COLS.slice(0, 6).map((i) => `L${am + i}`), ...COLS.slice(0, 6).map((i) => `L${pm + i}`)], `${d} lab`);
   }
-  assert.deepEqual(PERIODS.theory.map((p) => p.join("-")), ["08:00-08:50","08:55-09:45","09:50-10:40","10:45-11:35","11:40-12:30","12:30-13:20","14:00-14:50","14:55-15:45","15:50-16:40","16:45-17:35","17:40-18:30","18:35-19:25"]);
-  assert.deepEqual(PERIODS.lab.map((p) => p.join("-")), ["08:00-08:50","08:50-09:40","09:50-10:40","10:40-11:30","11:40-12:30","12:30-13:20","14:00-14:50","14:55-15:40","15:50-16:40","16:40-17:30","17:40-18:30","18:30-19:20"]);
+  assert.deepEqual(PERIODS.theory.map((p) => p.join("-")), ["08:00-08:50","08:55-09:45","09:50-10:40","10:45-11:35","11:40-12:30","12:35-13:25","14:00-14:50","14:55-15:45","15:50-16:40","16:45-17:35","17:40-18:30","18:35-19:25"]);
+  assert.deepEqual(PERIODS.lab.map((p) => p.join("-")), ["08:00-08:50","08:50-09:40","09:50-10:40","10:40-11:30","11:40-12:30","12:30-13:20","14:00-14:50","14:50-15:40","15:50-16:40","16:40-17:30","17:40-18:30","18:30-19:20"]);
 });
 
 test("L1–L60 each appear exactly once in the week", () => {
@@ -57,7 +57,8 @@ test("L1–L60 each appear exactly once in the week", () => {
 test("slot frequencies: A1–G2 twice a week, tutorial slots once", () => {
   const n = {};
   DAYS.forEach((d) => GRID[d].theory.flatMap(cellSlots).forEach((s) => (n[s] = (n[s] || 0) + 1)));
-  for (const s of "A1 B1 C1 D1 E1 F1 G1 A2 B2 C2 D2 E2 F2 G2 S11 S15".split(" ")) assert.equal(n[s], 2, s);
+  for (const s of "A1 B1 C1 D1 E1 F1 G1 A2 B2 C2 D2 E2 F2 G2".split(" ")) assert.equal(n[s], 2, s);
+  for (const s of "S1 S2 S3 S4 S11 S15".split(" ")) assert.equal(n[s], 1, s);
   for (const s of "TA1 TB1 TC1 TD1 TE1 TF1 TG1 TAA1 TBB1 TCC1 TDD1".split(" ")) {
     assert.equal(n[s], 1, s);
     assert.equal(n[s.replace(/1$/, "2")], 1, s.replace(/1$/, "2"));
@@ -80,7 +81,8 @@ test("period times: increasing, no overlaps, lunch between column 5 and 6", () =
 test("slotsAt joins the theory slot and the lab slot", () => {
   assert.deepEqual(slotsAt("Mon", 0), ["A1", "L1"]);
   assert.deepEqual(slotsAt("Tue", 5), ["L12"]); // "-" theory cell
-  assert.deepEqual(slotsAt("Fri", 11), ["S15", "L60"]);
+  assert.deepEqual(slotsAt("Fri", 11), ["L60"]); // "-" theory cell
+  assert.deepEqual(slotsAt("Mon", 11), ["S3", "L36"]);
 });
 
 /* ───────────── B. Parser units ───────────── */
