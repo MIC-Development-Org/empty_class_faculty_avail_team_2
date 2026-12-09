@@ -4,6 +4,8 @@
 //
 // Part C re-reads the venue PDF with a second, independent row reader (token
 // based, not the regex in lib/allocation-parser.mjs) and compares every class.
+// The raw PDF is not committed: without data/raw/Winter_2026-27_Venues.pdf the
+// PDF cross-checks are skipped and everything else still runs.
 
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
@@ -15,6 +17,8 @@ import { pdfLines, parseRow, venueRows, isLaw, TYPES } from "../lib/allocation-p
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PDF = path.join(ROOT, "data/raw/Winter_2026-27_Venues.pdf");
+const HAS_PDF = fs.existsSync(PDF);
+const NEEDS_PDF = { skip: !HAS_PDF && `needs ${path.relative(ROOT, PDF)} (not committed; copy it there to run this check)` };
 const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, "data/allocation.json"), "utf8"));
 const COLS = [...Array(12).keys()];
 const toMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
@@ -120,6 +124,7 @@ test("law rule: TLAW courses, rooms 001–005, slots without digits", () => {
 
 let ROWS; // classId → { room, course, slots }
 before(async () => {
+  if (!HAS_PDF) return;
   const { lines } = await pdfLines(PDF);
   ROWS = new Map();
   for (let i = 0; i < lines.length; i++) {
@@ -143,7 +148,7 @@ before(async () => {
 
 const kept = () => [...ROWS].filter(([, r]) => r.room !== "NIL" && !r.slots.includes("NIL") && !isLaw(r));
 
-test("row counts add up: 3530 rows = kept + NIL + law", () => {
+test("row counts add up: 3530 rows = kept + NIL + law", NEEDS_PDF, () => {
   assert.equal(ROWS.size, 3530);
   assert.equal(DATA.coverage.classes, 3530);
   const nil = [...ROWS.values()].filter((r) => r.room === "NIL" || r.slots.includes("NIL")).length;
@@ -152,7 +157,7 @@ test("row counts add up: 3530 rows = kept + NIL + law", () => {
   assert.equal(DATA.coverage.kept, kept().length);
 });
 
-test("every kept class matches the PDF: room, course, and all slots (placed + unplaced)", () => {
+test("every kept class matches the PDF: room, course, and all slots (placed + unplaced)", NEEDS_PDF, () => {
   const placed = new Map(DATA.bookings.map((b) => [b.classId, b]));
   const unplaced = new Map(DATA.unplaced.map((u) => [u.classId, u]));
   for (const [id, r] of kept()) {
@@ -170,11 +175,15 @@ test("placed slots are all on the chart; unplaced ones never are", () => {
   DATA.unplaced.forEach((u) => u.slots.forEach((s) => assert.ok(!ALL_SLOTS.has(s), `${u.classId} ${s}`)));
 });
 
-test("no law data and no NIL in the output; law-only rooms not listed", () => {
+test("no law data and no NIL in the output", () => {
   for (const b of [...DATA.bookings, ...DATA.unplaced]) {
     assert.ok(!b.course.startsWith("TLAW"), b.classId);
     assert.ok(!/^00\d$/.test(b.room) && b.room !== "NIL", b.classId);
+    assert.ok(!isLaw(b), b.classId);
   }
+});
+
+test("law-only rooms are not listed", NEEDS_PDF, () => {
   const lawRooms = new Set([...ROWS.values()].filter(isLaw).map((r) => r.room));
   kept().forEach(([, r]) => lawRooms.delete(r.room));
   for (const r of DATA.rooms) assert.ok(!lawRooms.has(r.id), `law-only room listed: ${r.id}`);
@@ -214,7 +223,7 @@ test("spot checks", () => {
 
 /* ───────────── D. What the page shows ───────────── */
 
-test("the venue list fits the chart: no room hosts two different courses in the same hour", () => {
+test("the venue list fits the chart: no room hosts two different courses in the same hour", NEEDS_PDF, () => {
   for (const d of DAYS) for (const i of COLS) {
     const byRoom = new Map();
     for (const [, r] of kept()) if (r.slots.some((s) => slotsAt(d, i).includes(s)))
@@ -223,7 +232,7 @@ test("the venue list fits the chart: no room hosts two different courses in the 
   }
 });
 
-test("free-room counts for every day × period agree with the PDF", () => {
+test("free-room counts for every day × period agree with the PDF", NEEDS_PDF, () => {
   const BY_SLOT = new Map();
   DATA.bookings.forEach((b) => b.slots.forEach((s) => BY_SLOT.set(s, [...(BY_SLOT.get(s) || []), b])));
   const table = [];
